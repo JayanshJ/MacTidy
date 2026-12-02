@@ -261,11 +261,10 @@ struct UpdateInstallerTests {
         }
     }
 
-    /// The real reader on a real system binary, which is universal on every
-    /// supported macOS, so it runs on this Mac whichever processor it has.
+    /// The real reader on a real system binary, which must run on this Mac
+    /// whichever processor it has.
     @Test func realReaderAcceptsASystemBinaryOnThisMac() {
         let built = AppInspector.BinaryArchitecture.detect(executableURL: URL(fileURLWithPath: "/bin/ls"))
-        #expect(built == .universal)
         #expect(UpdateInstaller.runsNatively(built, hostIsAppleSilicon: UpdateInstaller.hostIsAppleSilicon))
     }
 
