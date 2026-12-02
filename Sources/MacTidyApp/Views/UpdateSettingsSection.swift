@@ -77,7 +77,7 @@ struct UpdateSettingsSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("v\(m.version.raw) is on GitHub", systemImage: "arrow.up.circle")
                     .foregroundStyle(Theme.accent)
-                Text("This release has no downloadable app bundle attached. Open the release page to install manually.")
+                Text("This release has no app MacTidy can install on this Mac. Open the release page, or build from source.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         case .downloading(let p):

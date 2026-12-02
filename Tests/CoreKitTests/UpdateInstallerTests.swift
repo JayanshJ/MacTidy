@@ -79,7 +79,8 @@ struct UpdateInstallerTests {
             at: app,
             expectedVersion: UpdateChecker.Version("2.0.0"),
             currentVersion: UpdateChecker.Version("1.5.0"),
-            codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) }
+            codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) },
+            architecture: { _ in .universal }
         )
     }
 
@@ -93,7 +94,8 @@ struct UpdateInstallerTests {
                 at: app,
                 expectedVersion: UpdateChecker.Version("2.0.0"),
                 currentVersion: UpdateChecker.Version("1.0.0"),
-                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) }
+                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) },
+                architecture: { _ in .universal }
             )
         }
     }
@@ -106,7 +108,8 @@ struct UpdateInstallerTests {
                 at: app,
                 expectedVersion: UpdateChecker.Version("2.0.0"),
                 currentVersion: UpdateChecker.Version("1.0.0"),
-                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) }
+                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) },
+                architecture: { _ in .universal }
             )
         }
     }
@@ -119,7 +122,8 @@ struct UpdateInstallerTests {
                 at: app,
                 expectedVersion: UpdateChecker.Version("2.0.0"),
                 currentVersion: UpdateChecker.Version("1.0.0"),
-                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "bad sig", exitCode: 1) }
+                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "bad sig", exitCode: 1) },
+                architecture: { _ in .universal }
             )
         }
     }
@@ -133,7 +137,8 @@ struct UpdateInstallerTests {
                 at: app,
                 expectedVersion: UpdateChecker.Version("1.0.0"),
                 currentVersion: UpdateChecker.Version("2.0.0"),
-                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) }
+                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) },
+                architecture: { _ in .universal }
             )
         }
     }
@@ -148,7 +153,8 @@ struct UpdateInstallerTests {
                 at: app,
                 expectedVersion: UpdateChecker.Version("2.0.0"),
                 currentVersion: UpdateChecker.Version("1.0.0"),
-                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) }
+                codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) },
+                architecture: { _ in .universal }
             )
         }
     }
@@ -199,6 +205,68 @@ struct UpdateInstallerTests {
         )
         #expect(script.contains("NEW_APP=\"/staging/MacTidy.app\"") == true)
         #expect(script.contains("DEST=\"/Applications/MacTidy.app\"") == true)
+    }
+
+    // MARK: - Architecture
+
+    private func verify(_ app: URL, built: AppInspector.BinaryArchitecture, onAppleSilicon: Bool) throws {
+        try UpdateInstaller.verifyBundle(
+            at: app,
+            expectedVersion: UpdateChecker.Version("2.0.0"),
+            currentVersion: UpdateChecker.Version("1.0.0"),
+            codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) },
+            architecture: { _ in built },
+            hostIsAppleSilicon: onAppleSilicon
+        )
+    }
+
+    /// The case that shipped unguarded: releases are Apple Silicon only, and
+    /// `codesign -v` passes on an Intel Mac for a build it cannot launch.
+    @Test func verifyBundleRejectsAppleSiliconBuildOnIntel() throws {
+        let app = try makeBundle(in: try makeTempDir(), version: "2.0.0")
+        #expect(throws: UpdateInstaller.VerificationError.wrongArchitecture(.appleSilicon)) {
+            try verify(app, built: .appleSilicon, onAppleSilicon: false)
+        }
+    }
+
+    @Test func verifyBundleRejectsIntelBuildOnAppleSilicon() throws {
+        let app = try makeBundle(in: try makeTempDir(), version: "2.0.0")
+        #expect(throws: UpdateInstaller.VerificationError.wrongArchitecture(.intel)) {
+            try verify(app, built: .intel, onAppleSilicon: true)
+        }
+    }
+
+    @Test func verifyBundleAcceptsMatchingAndUniversalBuilds() throws {
+        let app = try makeBundle(in: try makeTempDir(), version: "2.0.0")
+        try verify(app, built: .appleSilicon, onAppleSilicon: true)
+        try verify(app, built: .intel, onAppleSilicon: false)
+        try verify(app, built: .universal, onAppleSilicon: true)
+        try verify(app, built: .universal, onAppleSilicon: false)
+    }
+
+    /// The fixture's executable is a shell script, so the real reader cannot
+    /// name an architecture. That must refuse, on either kind of Mac.
+    @Test func verifyBundleRejectsAnExecutableItCannotRead() throws {
+        let app = try makeBundle(in: try makeTempDir(), version: "2.0.0")
+        for onAppleSilicon in [true, false] {
+            #expect(throws: UpdateInstaller.VerificationError.wrongArchitecture(.unknown)) {
+                try UpdateInstaller.verifyBundle(
+                    at: app,
+                    expectedVersion: UpdateChecker.Version("2.0.0"),
+                    currentVersion: UpdateChecker.Version("1.0.0"),
+                    codesignVerify: { _ in Shell.Output(stdout: "", stderr: "", exitCode: 0) },
+                    hostIsAppleSilicon: onAppleSilicon
+                )
+            }
+        }
+    }
+
+    /// The real reader on a real system binary, which is universal on every
+    /// supported macOS, so it runs on this Mac whichever processor it has.
+    @Test func realReaderAcceptsASystemBinaryOnThisMac() {
+        let built = AppInspector.BinaryArchitecture.detect(executableURL: URL(fileURLWithPath: "/bin/ls"))
+        #expect(built == .universal)
+        #expect(UpdateInstaller.runsNatively(built, hostIsAppleSilicon: UpdateInstaller.hostIsAppleSilicon))
     }
 
     // MARK: - Running the helper

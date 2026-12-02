@@ -56,7 +56,7 @@ ScanItem(s) → DeletionPlan → SafePathPolicy.classify (per item) → Trasher.
   **non-throwing and partial**: it partitions candidates via `policy.classify`,
   reports rejected ones as `SkippedRecord`s with the policy reason, and executes
   the rest. Fail-closed *per item* — one bad path skips only itself, it no longer
-  aborts the whole plan. `dryRun` defaults to `true` and logs what it *would* trash.
+  aborts the whole plan.
 - `Sources/CoreKit/Safety/Trasher.swift` — **the only place that mutates the
   filesystem destructively**, and it only ever calls `FileManager.trashItem`. Never
   `removeItem`. The Trash is the undo button. If trashing fails, skip + report.
@@ -64,14 +64,14 @@ ScanItem(s) → DeletionPlan → SafePathPolicy.classify (per item) → Trasher.
   `TrashLog` persists every trashed item (original + Trash location, date, bytes,
   kind) as JSON in `~/Library/Application Support/MacTidy/`. `Restorer` moves an
   item back out of the Trash to its original path (collision-suffixed, never
-  overwrites). Only real (non-dry-run) records are persisted.
+  overwrites).
 - `Sources/CoreKit/Safety/CleanupLog.swift` — the honest reclaim-over-time log:
   one `CleanupEntry` per real cleanup (date, kind, reclaimedBytes, itemCount).
   Powers the "freed across N cleanups" stat on the Overview.
 - `CloneDeduplicator` (same `Safety/` folder) is the one other mutator: replaces
   extra duplicate copies with APFS clones (`clonefile` + atomic `RENAME_SWAP`),
   sending the swapped-out originals to Trash. Now also partial (per-target
-  `classify`, rejected targets skipped). Same dry-run gating.
+  `classify`, rejected targets skipped).
 
 Any new destructive feature must route through `SafePathPolicy` + `Trasher` (or
 `CloneDeduplicator`), and record to `TrashLog`/`CleanupLog` via `AppState`. Never
@@ -115,7 +115,10 @@ launch and daily, then download and verify in the background when
 (so `dist/` builds never replace it). The swap helper starts only as the app quits,
 through `applyOnQuit` or the banner's Relaunch Now, because it force-kills the app
 after 30s. It moves the old bundle aside, moves the new one in, runs `codesign -v`,
-and puts the old one back on failure. It deletes nothing. A failure is written to
+and puts the old one back on failure. It deletes nothing. `verifyBundle` refuses a
+build whose executable does not run natively on this Mac (releases are Apple
+Silicon only, and `codesign -v` passes on any architecture); the refused version
+is remembered so it is not downloaded again. A failure is written to
 `~/Library/Logs/MacTidy-update-failed.txt` and shown on next launch. Ad-hoc releases
 lose Full Disk Access on each update; only a stable certificate (`make cert`) fixes that.
 

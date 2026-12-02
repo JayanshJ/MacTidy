@@ -21,6 +21,8 @@ final class UpdateManager {
     /// Where the running app lives. `make app` installs to `/Applications`,
     /// and the swap helper replaces exactly this path.
     static let installURL = URL(fileURLWithPath: "/Applications/MacTidy.app")
+    /// The release version whose build was refused for this Mac's processor.
+    private static let incompatibleVersionKey = "MacTidy.update.incompatibleVersion"
 
     enum Phase: Sendable, Equatable {
         case idle
@@ -31,7 +33,7 @@ final class UpdateManager {
         case installing
         case readyToRelaunch(UpdateChecker.ReleaseManifest)  // verified; applied on quit
         case failed(String)
-        case noDownloadableAsset(UpdateChecker.ReleaseManifest)  // release exists, no zip → open page
+        case noDownloadableAsset(UpdateChecker.ReleaseManifest)  // no zip, or not built for this Mac → open page
     }
 
     var phase: Phase = .idle
@@ -106,7 +108,10 @@ final class UpdateManager {
                     return
                 }
                 if UpdateChecker.isUpdateAvailable(manifest: manifest, current: currentVersion) {
-                    if manifest.downloadURL != nil {
+                    if manifest.version.raw == UserDefaults.standard.string(forKey: Self.incompatibleVersionKey) {
+                        // Already downloaded once and refused: don't fetch it on every check.
+                        phase = .noDownloadableAsset(manifest)
+                    } else if manifest.downloadURL != nil {
                         phase = .available(manifest)
                         if silent && installAutomatically && canInstallAutomatically {
                             downloadAndInstall(silent: true)
@@ -145,6 +150,12 @@ final class UpdateManager {
                 stagedApp = try await verifiedBundle(zippedURL: zippedURL, manifest: manifest)
                 NSLog("[MacTidy.update] verified (\(Int(Date().timeIntervalSince(t0) * 1000))ms total)")
                 phase = .readyToRelaunch(manifest)
+            } catch UpdateError.wrongArchitecture(let built) {
+                // This release can never install here, so stop offering the download.
+                NSLog("[MacTidy.update] refused: built for \(built.rawValue)")
+                UserDefaults.standard.set(manifest.version.raw, forKey: Self.incompatibleVersionKey)
+                phase = silent ? .noDownloadableAsset(manifest)
+                               : .failed(UpdateError.wrongArchitecture(built).localizedDescription)
             } catch {
                 NSLog("[MacTidy.update] install failed: \(error.localizedDescription)")
                 // A quiet attempt stays offered, so one bad download isn't an alarm.
@@ -327,6 +338,8 @@ final class UpdateManager {
             throw UpdateError.signatureInvalid(s)
         } catch UpdateInstaller.VerificationError.wrongVersion(let v) {
             throw UpdateError.wrongVersion(found: v)
+        } catch UpdateInstaller.VerificationError.wrongArchitecture(let built) {
+            throw UpdateError.wrongArchitecture(built)
         } catch {
             throw UpdateError.notAppBundle
         }
@@ -431,6 +444,7 @@ enum UpdateError: LocalizedError {
     case wrongBundle
     case signatureInvalid(String)
     case wrongVersion(found: String)
+    case wrongArchitecture(AppInspector.BinaryArchitecture)
 
     var errorDescription: String? {
         switch self {
@@ -440,6 +454,12 @@ enum UpdateError: LocalizedError {
         case .wrongBundle: return "The downloaded bundle isn't MacTidy (bundle id mismatch)."
         case .signatureInvalid(let s): return "The downloaded update's signature didn't verify: \(s)"
         case .wrongVersion(let v): return "The downloaded bundle's version (\(v)) isn't newer than the installed one — refusing to downgrade."
+        case .wrongArchitecture(let built):
+            switch built {
+            case .appleSilicon: return "This update is built for Apple Silicon and can't run on this Mac, so your current version was kept. Build MacTidy from source to update."
+            case .intel: return "This update is built for Intel Macs and can't run on this Mac without Rosetta, so your current version was kept."
+            case .universal, .unknown: return "MacTidy couldn't confirm this update runs on this Mac, so your current version was kept."
+            }
         }
     }
 }

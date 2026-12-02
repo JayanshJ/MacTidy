@@ -13,7 +13,7 @@
   <a href="https://github.com/JayanshJ/MacTidy/releases/latest"><img src="https://img.shields.io/github/v/release/JayanshJ/MacTidy?label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white" alt="macOS 14+">
   <img src="https://img.shields.io/badge/Swift-SwiftUI%20%2B%20SwiftPM-F05138?logo=swift&logoColor=white" alt="Swift">
-  <img src="https://img.shields.io/badge/tests-529%20passing-30A14E" alt="529 tests passing">
+  <img src="https://img.shields.io/badge/tests-534%20passing-30A14E" alt="534 tests passing">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
 </p>
 
@@ -168,9 +168,11 @@ mv dist/MacTidy.app /Applications/
 open /Applications/MacTidy.app
 ```
 
-If you build from source, turn off **Download and install updates
-automatically** in Settings. The updater installs the release build, which is
-Apple Silicon only and would replace your self-signed copy with an ad-hoc one.
+A release update is ad-hoc signed, so installing one over a self-signed source
+build drops the Full Disk Access grant. The install script turns off
+**Download and install updates automatically** for that reason; if you build by
+hand, turn it off in Settings. Re-run the script, or rebuild, to update. On an
+Intel Mac the updater refuses release builds, which are Apple Silicon only.
 
 ### Full Disk Access
 
@@ -193,7 +195,7 @@ will say that its results are incomplete.
 ## Development
 
 ```sh
-make test    # CoreKit suite: 529 tests, Swift Testing
+make test    # CoreKit suite: 534 tests, Swift Testing
 make app     # release build → dist/MacTidy.app, then codesign
 make run     # build and open
 make cert    # one-time self-signed "MacTidy Signing" certificate

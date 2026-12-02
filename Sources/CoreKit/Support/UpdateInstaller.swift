@@ -41,21 +41,46 @@ public enum UpdateInstaller {
         case wrongBundle
         case signatureInvalid(String)
         case wrongVersion(found: String)
+        case wrongArchitecture(AppInspector.BinaryArchitecture)
+    }
+
+    /// True on a Mac with Apple Silicon, also when this process runs under Rosetta.
+    public static var hostIsAppleSilicon: Bool {
+        var value: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm64", &value, &size, nil, 0) == 0 && value == 1
+    }
+
+    /// Whether a build runs on this Mac without Rosetta. An unreadable
+    /// executable counts as no: the swap helper cannot tell a build that will
+    /// not launch from a good one, so this is the only place to refuse it.
+    public static func runsNatively(_ architecture: AppInspector.BinaryArchitecture, hostIsAppleSilicon: Bool) -> Bool {
+        switch architecture {
+        case .universal: true
+        case .appleSilicon: hostIsAppleSilicon
+        case .intel: !hostIsAppleSilicon
+        case .unknown: false
+        }
     }
 
     /// Verifies a candidate bundle before swapping anything. Checks, in order:
     /// 1. `Contents/MacOS/MacTidy` exists and is executable (real bundle).
     /// 2. `CFBundleIdentifier` == `expectedBundleID` (the right app).
-    /// 3. `codesign -v` passes (download wasn't truncated/corrupted).
-    /// 4. Its version is strictly newer than `currentVersion` (no downgrades).
+    /// 3. The executable is built for this Mac's processor. Release builds
+    ///    are Apple Silicon only, and `codesign -v` passes on any architecture.
+    /// 4. `codesign -v` passes (download wasn't truncated/corrupted).
+    /// 5. Its version is strictly newer than `currentVersion` (no downgrades).
     ///
     /// `codesignVerify` is injectable so tests don't shell out to `/usr/bin/codesign`;
     /// production passes `{ Shell.run("/usr/bin/codesign", ["-v", $0.path]) }`.
+    /// `architecture` and `hostIsAppleSilicon` are injectable for the same reason.
     public static func verifyBundle(
         at appURL: URL,
         expectedVersion: UpdateChecker.Version,
         currentVersion: UpdateChecker.Version,
-        codesignVerify: (URL) -> Shell.Output?
+        codesignVerify: (URL) -> Shell.Output?,
+        architecture: (URL) -> AppInspector.BinaryArchitecture = { AppInspector.BinaryArchitecture.detect(executableURL: $0) },
+        hostIsAppleSilicon: Bool = UpdateInstaller.hostIsAppleSilicon
     ) throws {
         let exe = appURL.appendingPathComponent("Contents/MacOS/MacTidy")
         guard FileManager.default.isExecutableFile(atPath: exe.path) else {
@@ -66,6 +91,10 @@ public enum UpdateInstaller {
               let bundleID = info["CFBundleIdentifier"] as? String,
               bundleID == expectedBundleID else {
             throw VerificationError.wrongBundle
+        }
+        let built = architecture(exe)
+        guard runsNatively(built, hostIsAppleSilicon: hostIsAppleSilicon) else {
+            throw VerificationError.wrongArchitecture(built)
         }
         if let r = codesignVerify(appURL), !r.succeeded {
             throw VerificationError.signatureInvalid(r.stderr)

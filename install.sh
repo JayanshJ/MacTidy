@@ -9,8 +9,7 @@
 #
 # Does everything except granting Full Disk Access (which macOS requires the
 # user to do manually for non-notarized apps). Opens the right Settings pane
-# and prints step-by-step instructions so the user only visits System Settings
-# ONCE.
+# and prints step-by-step instructions.
 #
 set -euo pipefail
 
@@ -30,6 +29,8 @@ APP_BUNDLE="MacTidy.app"
 APP_PATH="/Applications/${APP_BUNDLE}"
 REPO_URL="https://github.com/JayanshJ/MacTidy.git"
 CERT_NAME="MacTidy Signing"
+BUNDLE_ID="com.jayansh.mactidy"
+AUTO_INSTALL_KEY="MacTidy.update.installAutomatically"
 
 # ─── 0. Preflight ────────────────────────────────────────────────────────
 
@@ -126,6 +127,20 @@ info "Installed to $APP_PATH"
 xattr -dr com.apple.quarantine "$APP_PATH" 2>/dev/null || true
 info "Quarantine flag stripped."
 
+# A release update is ad-hoc signed. Installing one over this self-signed build
+# would drop the Full Disk Access grant, so a source build keeps automatic
+# install off unless a setting was already chosen. MacTidy still reports new
+# versions; re-run this script to update.
+SELF_SIGNED=0
+if security find-identity -v -p codesigning 2>/dev/null | grep -q "$CERT_NAME"; then
+    SELF_SIGNED=1
+fi
+if [[ "$SELF_SIGNED" == 1 ]] && ! defaults read "$BUNDLE_ID" "$AUTO_INSTALL_KEY" &>/dev/null; then
+    defaults write "$BUNDLE_ID" "$AUTO_INSTALL_KEY" -bool false
+    info "Automatic update install turned off for this source build."
+fi
+AUTO_INSTALL="$(defaults read "$BUNDLE_ID" "$AUTO_INSTALL_KEY" 2>/dev/null || echo 1)"
+
 # ─── 5. Open Full Disk Access settings ───────────────────────────────────
 
 step "6/6" "Full Disk Access setup…"
@@ -149,8 +164,20 @@ echo -e "  ${GREEN}1.${RESET} Click the ${BOLD}+${RESET} button at the bottom"
 echo -e "  ${GREEN}2.${RESET} Navigate to ${BOLD}/Applications${RESET} and select ${BOLD}MacTidy.app${RESET}"
 echo -e "  ${GREEN}3.${RESET} Click ${BOLD}Open${RESET}"
 echo ""
-echo "  That's it — you only need to do this once. The self-signed cert"
-echo "  means the grant survives future rebuilds."
+if [[ "$SELF_SIGNED" == 1 ]]; then
+    echo "  The self-signed certificate keeps this grant across rebuilds, as long"
+    echo "  as you update by re-running this script."
+    if [[ "$AUTO_INSTALL" == 1 ]]; then
+        warn "Automatic update install is on in MacTidy's Settings. A release update"
+        echo "  is ad-hoc signed, would replace this build, and needs the grant again."
+    else
+        echo "  Automatic update install is off for this build for that reason."
+        echo "  MacTidy still tells you when a new version is out."
+    fi
+else
+    echo "  This build is ad-hoc signed, so macOS asks for this grant again after"
+    echo "  every rebuild or update. Run 'make cert' and rebuild to avoid that."
+fi
 echo ""
 
 # Offer to launch the app.

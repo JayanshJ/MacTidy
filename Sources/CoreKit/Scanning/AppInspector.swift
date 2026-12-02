@@ -64,8 +64,12 @@ public enum AppInspector {
                   !exeName.isEmpty else {
                 return .unknown
             }
-            let exeURL = appURL.appending(path: "Contents/MacOS").appending(path: exeName)
-            guard let handle = try? FileHandle(forReadingFrom: exeURL) else { return .unknown }
+            return detect(executableURL: appURL.appending(path: "Contents/MacOS").appending(path: exeName))
+        }
+
+        /// Reads the Mach-O header of one executable file.
+        public static func detect(executableURL: URL) -> BinaryArchitecture {
+            guard let handle = try? FileHandle(forReadingFrom: executableURL) else { return .unknown }
             defer { try? handle.close() }
             let header = (try? handle.read(upToCount: 512)) ?? Data()
             return detect(machOHeader: header)
