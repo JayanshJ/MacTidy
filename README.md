@@ -36,7 +36,8 @@ safety check on every path. You can put anything back from the app's
   twice. APFS clones that already share storage are not reported as wasted.
   Space MacTidy cannot explain is labelled as unexplained.
 - **Trash, not delete.** File cleanup calls `FileManager.trashItem` and nothing
-  else. There is no `rm` and no `removeItem` anywhere in the cleanup path.
+  else. The only files MacTidy deletes outright are its own logs, schedules and
+  temporary files.
 - **Deny by default.** A path must sit inside an allowed folder and pass a
   system and credential denylist (`/System`, `~/.ssh`, keychains, browser login
   data, cloud tokens…) after symlinks are resolved. One refused path is skipped;
@@ -86,8 +87,9 @@ safety check on every path. You can put anything back from the app's
   confirmed kill, package manager cache cleaning (npm, Yarn, pnpm, Homebrew,
   Cargo), unavailable iOS Simulator cleanup, network interfaces, DNS servers,
   open connections and a DNS cache flush.
-- **Docker.** Images, containers, Compose projects, volumes and the build
-  cache, removed one item at a time. MacTidy never runs `docker system prune`.
+- **Docker.** Images, containers, Compose projects and volumes, removed one
+  item at a time, plus a build cache prune. MacTidy never runs
+  `docker system prune`.
 
 ### Also included
 
@@ -109,12 +111,13 @@ safety check on every path. You can put anything back from the app's
 ## What cannot be undone
 
 Moving files to the Trash is reversible. These actions are not, so each one
-asks for confirmation first and shows the command it will run:
+asks for confirmation first, and shows the command where it runs one:
 
 - deleting Time Machine local snapshots
 - removing Docker images, containers, volumes or build cache
 - package manager cache cleans and simulator cleanup
 - killing a process
+- pruning stale git worktree records (`git worktree prune`)
 - the Maintenance commands
 - the Uninstaller's privacy permission reset for the removed app
 - Empty Trash, which empties the whole Trash through Finder
@@ -242,8 +245,7 @@ maintenance) run through a separate confirmed path that shows the literal
 command. See [What cannot be undone](#what-cannot-be-undone).
 
 MacTidy is not sandboxed, because scanning with Full Disk Access, moving items
-to the Trash and APFS cloning do not work in the App Sandbox. See
-[`SECURITY.md`](SECURITY.md) for how to report a problem.
+to the Trash and APFS cloning do not work in the App Sandbox.
 
 ## License
 
