@@ -20,8 +20,12 @@ SIGN_IDENTITY := $(shell security find-identity -v -p codesigning 2>/dev/null | 
 
 .PHONY: build test benchmark benchmark-scale app run cert clean release
 
+# Empty for a normal build (this Mac's processor only). `make release` sets it
+# to build both Apple Silicon and Intel in one binary.
+BUILD_ARCHS :=
+
 build:
-	swift build -c release
+	swift build -c release $(BUILD_ARCHS)
 
 test:
 	swift test $(TEST_FLAGS) $(TEST_ARGS)
@@ -69,8 +73,14 @@ clean:
 # Requires `gh` installed and authenticated (`gh auth login`). The zip is
 # built from the already-signed dist/MacTidy.app so what the updater
 # downloads and verifies is exactly what ships.
+#
+# A release is universal, so the updater can install it on Intel Macs too.
+# Every release build lands in the same .build folder, so the recipe refuses
+# to publish if the binary it is about to zip is missing either architecture.
+release: BUILD_ARCHS := --arch arm64 --arch x86_64
 release: app
 	@command -v gh >/dev/null 2>&1 || { echo "gh CLI not found — install from https://cli.github.com and run 'gh auth login'."; exit 1; }
+	@{ lipo $(APP)/Contents/MacOS/MacTidy -verify_arch arm64 && lipo $(APP)/Contents/MacOS/MacTidy -verify_arch x86_64; } || { echo "$(APP) is not universal (arm64 + x86_64) — not releasing."; exit 1; }
 	@V=$$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Support/Info.plist); \
 	TAG="v$$V"; \
 	echo "Releasing $$TAG to $(GH_REPO)…"; \
@@ -81,4 +91,4 @@ release: app
 	else \
 	  gh release create "$$TAG" $(ZIP) --repo $(GH_REPO) --title "MacTidy $$V" --generate-notes; \
 	fi
-	@echo "Released v$$V. The in-app updater will pick it up on the next check."
+	@echo "Released v$$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Support/Info.plist). The in-app updater will pick it up on the next check."

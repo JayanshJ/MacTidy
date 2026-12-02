@@ -66,8 +66,8 @@ public enum UpdateInstaller {
     /// Verifies a candidate bundle before swapping anything. Checks, in order:
     /// 1. `Contents/MacOS/MacTidy` exists and is executable (real bundle).
     /// 2. `CFBundleIdentifier` == `expectedBundleID` (the right app).
-    /// 3. The executable is built for this Mac's processor. Release builds
-    ///    are Apple Silicon only, and `codesign -v` passes on any architecture.
+    /// 3. The executable is built for this Mac's processor. `codesign -v`
+    ///    passes on any architecture, and releases up to 1.19.0 had no Intel slice.
     /// 4. `codesign -v` passes (download wasn't truncated/corrupted).
     /// 5. Its version is strictly newer than `currentVersion` (no downgrades).
     ///

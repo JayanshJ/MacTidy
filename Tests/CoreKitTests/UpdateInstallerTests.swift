@@ -220,7 +220,7 @@ struct UpdateInstallerTests {
         )
     }
 
-    /// The case that shipped unguarded: releases are Apple Silicon only, and
+    /// The case that shipped unguarded: releases up to 1.19.0 had no Intel slice, and
     /// `codesign -v` passes on an Intel Mac for a build it cannot launch.
     @Test func verifyBundleRejectsAppleSiliconBuildOnIntel() throws {
         let app = try makeBundle(in: try makeTempDir(), version: "2.0.0")

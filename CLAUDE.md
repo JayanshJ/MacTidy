@@ -116,9 +116,11 @@ launch and daily, then download and verify in the background when
 through `applyOnQuit` or the banner's Relaunch Now, because it force-kills the app
 after 30s. It moves the old bundle aside, moves the new one in, runs `codesign -v`,
 and puts the old one back on failure. It deletes nothing. `verifyBundle` refuses a
-build whose executable does not run natively on this Mac (releases are Apple
-Silicon only, and `codesign -v` passes on any architecture); the refused version
-is remembered so it is not downloaded again. A failure is written to
+build whose executable does not run natively on this Mac (`codesign -v` passes
+on any architecture, and releases up to 1.19.0 were Apple Silicon only); the
+refused version is remembered so it is not downloaded again. `make release`
+builds universal (`--arch arm64 --arch x86_64`) and refuses to publish a binary
+missing either slice; `make app` builds for this Mac only. A failure is written to
 `~/Library/Logs/MacTidy-update-failed.txt` and shown on next launch. Ad-hoc releases
 lose Full Disk Access on each update; only a stable certificate (`make cert`) fixes that.
 

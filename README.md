@@ -126,7 +126,7 @@ asks for confirmation first, and shows the command where it runs one:
 
 Requires macOS 14 (Sonoma) or newer.
 
-### Download (Apple Silicon)
+### Download
 
 1. Download [`MacTidy.app.zip`](https://github.com/JayanshJ/MacTidy/releases/latest/download/MacTidy.app.zip)
    from the [latest release](https://github.com/JayanshJ/MacTidy/releases/latest).
@@ -141,12 +141,13 @@ Requires macOS 14 (Sonoma) or newer.
    Or try to open the app once, then go to **System Settings → Privacy &
    Security** and click **Open Anyway**.
 
-The release build is Apple Silicon only and ad-hoc signed. It checks GitHub
+The release build is universal (Apple Silicon and Intel) and ad-hoc signed.
+The Intel half has been run under Rosetta, not on an Intel Mac. It checks GitHub
 for new releases and can update itself. Because it is ad-hoc signed, macOS
 treats each update as a new app, so **Full Disk Access has to be granted again
 after every update**.
 
-### Build from source (Apple Silicon or Intel)
+### Build from source
 
 You need the Xcode Command Line Tools (`xcode-select --install`). Full Xcode is
 not required.
@@ -171,8 +172,7 @@ open /Applications/MacTidy.app
 A release update is ad-hoc signed, so installing one over a self-signed source
 build drops the Full Disk Access grant. The install script turns off
 **Download and install updates automatically** for that reason; if you build by
-hand, turn it off in Settings. Re-run the script, or rebuild, to update. On an
-Intel Mac the updater refuses release builds, which are Apple Silicon only.
+hand, turn it off in Settings. Re-run the script, or rebuild, to update.
 
 ### Full Disk Access
 
@@ -200,6 +200,7 @@ make app     # release build → dist/MacTidy.app, then codesign
 make run     # build and open
 make cert    # one-time self-signed "MacTidy Signing" certificate
 make clean
+make release # universal build, zipped and published as a GitHub release
 ```
 
 Use `make test`, not `swift test`. With only the Command Line Tools installed,
